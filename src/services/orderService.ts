@@ -1,79 +1,64 @@
+import { eq, desc } from "drizzle-orm";
+import { db } from "../db";
+import { orders } from "../db/schema";
 import { premiumPlans } from "../data/plans";
 
-export type OrderStatus =
-  | "pending_payment"
-  | "paid"
-  | "fulfilled"
-  | "cancelled";
-
-export type Order = {
-  id: string;
-  telegramUserId: number;
-  username?: string | undefined;
-  planId: string;
-  planTitle: string;
-  months: number;
-  amountLabel: string;
-  status: OrderStatus;
-  createdAt: string;
-  updatedAt: string;
-};
-
-const orders = new Map<string, Order>();
-
-function generateOrderId(): string {
-  return `ORD-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-}
-
-export function createOrder(params: {
+export async function createOrder(params: {
   telegramUserId: number;
   username?: string;
   planId: string;
-}): Order {
-  const plan = premiumPlans.find((plan) => plan.id === params.planId);
-  if (!plan) {
-    throw new Error("Plan not found");
+}) {
+  const plan = premiumPlans.find((p) => p.id === params.planId);
+  if (!plan) throw new Error("Plan not found");
+
+  const id = `ORD-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
+
+  const [order] = await db
+    .insert(orders)
+    .values({
+      id,
+      telegramUserId: params.telegramUserId,
+      username: params.username,
+      planId: plan.id,
+      planTitle: plan.title,
+      months: plan.months,
+      amountLabel: plan.priceLabel,
+      status: "pending_payment",
+    })
+    .returning();
+
+  if (!order) {
+    throw new Error("Failed to create order");
   }
-  const now = new Date().toISOString();
-  const order: Order = {
-    id: generateOrderId(),
-    telegramUserId: params.telegramUserId,
-    username: params.username,
-    planId: plan.id,
-    planTitle: plan.title,
-    months: plan.months,
-    amountLabel: plan.priceLabel,
-    status: "pending_payment",
-    createdAt: now,
-    updatedAt: now,
-  };
-  orders.set(order.id, order);
+
   return order;
 }
 
-export function getUserOrders(telegramUserId: number): Order[] {
-  return [...orders.values()]
-    .filter((order) => order.telegramUserId === telegramUserId)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+export async function getOrderById(orderId: string) {
+  const [order] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.id, orderId))
+    .limit(1);
+  return order;
 }
 
-export function getOrderById(orderId: string): Order | undefined {
-  return orders.get(orderId);
+export async function getUserOrders(telegramUserId: number) {
+  return db
+    .select()
+    .from(orders)
+    .where(eq(orders.telegramUserId, telegramUserId))
+    .orderBy(desc(orders.createdAt));
 }
 
-export function updateOrderStatus(
+export async function updateOrderStatus(
   orderId: string,
-  status: OrderStatus,
-): Order | undefined {
-  const order = orders.get(orderId);
-  if (!order) return undefined;
-
-  const updated: Order = {
-    ...order,
-    status,
-    updatedAt: new Date().toISOString(),
-  };
-
-  orders.set(orderId, updated);
-  return updated;
+  status: "pending_payment" | "paid" | "fulfilled" | "cancelled",
+) {
+  const [order] = await db
+    .update(orders)
+    .set({ status, updatedAt: new Date() })
+    .where(eq(orders.id, orderId))
+    .returning();
+  return order;
 }

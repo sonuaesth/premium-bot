@@ -83,7 +83,7 @@ for (const plan of premiumPlans) {
     }
 
     const username = ctx.from?.username;
-    const order = createOrder({
+    const order = await createOrder({
       telegramUserId: userId,
       ...(username !== undefined ? { username } : {}),
       planId: plan.id,
@@ -125,7 +125,7 @@ bot.action(/pay_stub_(.+)/, async (ctx) => {
     await ctx.reply("Некорректный идентификатор заказа.");
     return;
   }
-  const order = getOrderById(orderId);
+  const order = await getOrderById(orderId);
 
   if (!order) {
     await ctx.reply("Заказ не найден.");
@@ -147,7 +147,7 @@ bot.action(/check_order_(.+)/, async (ctx) => {
     await ctx.reply("Некорректный идентификатор заказа.");
     return;
   }
-  const order = getOrderById(orderId);
+  const order = await getOrderById(orderId);
 
   if (!order) {
     await ctx.reply("Заказ не найден.");
@@ -172,7 +172,7 @@ bot.action("my_last_order", async (ctx) => {
     return;
   }
 
-  const orders = getUserOrders(userId);
+  const orders = await getUserOrders(userId);
   const lastOrder = orders[0];
 
   if (!lastOrder) {
@@ -207,7 +207,7 @@ bot.command("mark_paid", async (ctx) => {
     return;
   }
 
-  const updated = updateOrderStatus(orderId, "paid");
+  const updated = await updateOrderStatus(orderId, "paid");
   if (!updated) {
     await ctx.reply("Заказ не найден.");
     return;
@@ -236,7 +236,7 @@ bot.command("fulfill", async (ctx) => {
     return;
   }
 
-  const order = getOrderById(orderId);
+  const order = await getOrderById(orderId);
   if (!order) {
     await ctx.reply("Заказ не найден.");
     return;
@@ -247,7 +247,7 @@ bot.command("fulfill", async (ctx) => {
     return;
   }
 
-  const updated = updateOrderStatus(orderId, "fulfilled");
+  const updated = await updateOrderStatus(orderId, "fulfilled");
   if (!updated) {
     await ctx.reply("Не удалось обновить заказ.");
     return;
